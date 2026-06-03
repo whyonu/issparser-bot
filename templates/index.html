@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ISS Account Linking</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg-color: #060609;
+            --card-bg: rgba(13, 13, 18, 0.7);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --accent-color: #7c4dff;
+            --accent-glow: rgba(124, 77, 255, 0.25);
+            --text-main: #f3f4f6;
+            --text-muted: #888ba0;
+            --input-bg: #0d0d12;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; transition: all 0.25s ease; }
+
+        body { 
+            background-color: var(--bg-color); 
+            color: var(--text-main); 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            min-height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Кибер-свечение фона */
+        body::before {
+            content: '';
+            position: absolute;
+            width: 350px;
+            height: 350px;
+            background: var(--accent-color);
+            filter: blur(140px);
+            opacity: 0.12;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 0;
+        }
+
+        .card { 
+            position: relative;
+            z-index: 1;
+            background: var(--card-bg); 
+            padding: 32px 28px; 
+            border-radius: 16px; 
+            border: 1px solid var(--border-color); 
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            width: 340px; 
+            text-align: center;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+        }
+
+        h2 { font-size: 20px; margin-bottom: 24px; font-weight: 600; letter-spacing: -0.3px; }
+        
+        .form-group { margin-bottom: 18px; text-align: left; }
+        
+        label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+        
+        input { 
+            width: 100%; padding: 14px 16px; border-radius: 8px; 
+            border: 1px solid var(--border-color); background: var(--input-bg); 
+            color: white; outline: none; font-size: 14px;
+        }
+        
+        input:focus {
+            border-color: var(--accent-color);
+            box-shadow: 0 0 12px var(--accent-glow);
+        }
+
+        button { 
+            width: 100%; padding: 14px; background: var(--accent-color); 
+            color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;
+            margin-top: 10px; box-shadow: 0 4px 15px rgba(124, 77, 255, 0.2);
+        }
+
+        button:hover { opacity: 0.95; transform: translateY(-1px); }
+
+        #status-text { margin-top: 20px; font-size: 13px; color: var(--text-muted); animation: fadeIn 0.3s ease; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2 id="ui-title">Авторизация ISS</h2>
+    
+    <div id="tg-widget-container"></div>
+    
+    <div id="school-form-block" style="display: none;">
+        <div class="form-group">
+            <label id="ui-login">Логин</label>
+            <input type="text" id="username" autocomplete="username">
+        </div>
+        <div class="form-group">
+            <label id="ui-pass">Пароль</label>
+            <input type="password" id="password" autocomplete="current-password">
+        </div>
+        <button id="ui-btn" onclick="submitData()">Привязать аккаунт</button>
+    </div>
+    <div id="status-text"></div>
+</div>
+
+<script>
+    const translations = {
+        'ru': {
+            'title': 'Авторизация ISS',
+            'login': 'Логин',
+            'pass': 'Пароль',
+            'btn': 'Привязать аккаунт',
+            'empty_fields': '❌ Пожалуйста, заполните все поля.',
+            'success': '✅ Успешно! Вы можете закрыть эту вкладку.',
+            'error': '❌ Ошибка.'
+        },
+        'en': {
+            'title': 'ISS Authorization',
+            'login': 'Login',
+            'pass': 'Password',
+            'btn': 'Link Account',
+            'empty_fields': '❌ Please fill in all fields.',
+            'success': '✅ Success! You can close this page.',
+            'error': '❌ Error.'
+        }
+    };
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const lang = urlParams.get('lang') === 'en' ? 'en' : 'ru';
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('ui-title').innerText = translations[lang].title;
+        document.getElementById('ui-login').innerText = translations[lang].login;
+        document.getElementById('ui-pass').innerText = translations[lang].pass;
+        document.getElementById('ui-btn').innerText = translations[lang].btn;
+    });
+
+    (function() {
+        const script = document.createElement('script');
+        script.async = true;
+        script.src = "https://telegram.org/js/telegram-widget.js?22";
+        script.setAttribute('data-telegram-login', 'issparser_bot');
+        script.setAttribute('data-size', 'large');
+        script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+        script.setAttribute('data-request-access', 'write');
+        document.getElementById('tg-widget-container').appendChild(script);
+    })();
+
+    let tgUser = null;
+
+    function onTelegramAuth(user) {
+        document.getElementById("tg-widget-container").style.display = "none";
+        document.getElementById("school-form-block").style.display = "block";
+        tgUser = user;
+    }
+
+    async function submitData() {
+        const username = document.getElementById("username").value.trim();
+        const password = document.getElementById("password").value.trim();
+
+        if (!username || !password) {
+            document.getElementById("status-text").innerText = translations[lang].empty_fields;
+            return; // Прерываем выполнение функции, если поля пустые
+        }
+
+        const payload = {
+            tg_data: tgUser,
+            school_login: username,
+            school_password: password
+        };
+
+        try {
+            const response = await fetch('/save-credentials', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (response.ok) {
+                document.getElementById("status-text").innerText = translations[lang].success;
+            } else {
+                document.getElementById("status-text").innerText = translations[lang].error;
+            }
+        } catch (e) {
+            document.getElementById("status-text").innerText = translations[lang].error;
+        }
+    }
+</script>
+
+</body>
+</html>

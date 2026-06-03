@@ -1,0 +1,360 @@
+import asyncio
+import time
+import os
+from aiogram import Bot, Dispatcher, F
+from aiogram.filters import Command
+from aiogram.types import (
+    InlineKeyboardButton, InlineKeyboardMarkup,
+    Message, ReplyKeyboardMarkup, KeyboardButton, CallbackQuery
+)
+from aiogram.exceptions import TelegramForbiddenError, TelegramBadRequest
+from dotenv import load_dotenv
+
+import database
+from parser import parse_school_portal
+
+load_dotenv()
+
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+ADMIN_ID = int(os.getenv("ADMIN_ID"))
+WEB_AUTH_URL = os.getenv("WEB_AUTH_URL")
+
+bot = Bot(token=BOT_TOKEN)
+dp = Dispatcher()
+
+COOLDOWNS: dict[int, float] = {}
+ANTI_SPAM_SEC = 4
+
+MESSAGES = {
+    "ru": {
+        "start": "👋 Привет! Я бот для быстрого просмотра расписания International School.\n\nПожалуйста, выбери язык интерфейса:",
+        "lang_selected": "🇷🇺 Выбран русский язык интерфейса!",
+        "main_menu": "Главное меню. Используйте кнопки ниже:",
+        "btn_today": "📅 Расписание на сегодня",
+        "btn_tomorrow": "📆 Расписание на завтра",
+        "btn_update": "🔄 Обновить данные",
+        "btn_delete": "❌ Удалить аккаунт",
+        "btn_lang": "🌐 Сменить язык / Change language",
+        "auth_inline": "🔐 Войти через ISS Портал",
+        "auth_req": "🔗 Аккаунты ещё не связаны. Чтобы связать аккаунт или изменить данные, перейдите по кнопке ниже:",
+        "deleted": "🗑️ *Ваши учетные данные успешно удалены из базы данных.*",
+        "no_acc": "❌ *Ошибка авторизации!*\n\nНе удалось зайти в личный кабинет. Обновите данные через кнопку авторизации.",
+        "no_lessons": "📭 На сегодня/завтра уроков в календаре не найдено.",
+        "today_word": "сегодня",
+        "tomorrow_word": "завтра",
+        "wait_msg": "⏳ Пожалуйста, подождите немного перед следующим запросом.",
+        "schedule_title": "📅 *Расписание на {day}:*\n\n{lessons}"
+    },
+    "en": {
+        "start": "👋 Hello! I am a schedule bot for International School.\n\nPlease, choose your interface language:",
+        "lang_selected": "🇺🇸 English language selected!",
+        "main_menu": "Main menu. Use the buttons below:",
+        "btn_today": "📅 Timetable for today",
+        "btn_tomorrow": "📆 Timetable for tomorrow",
+        "btn_update": "🔄 Update credentials",
+        "btn_delete": "❌ Delete account",
+        "btn_lang": "🌐 Сменить язык / Change language",
+        "auth_inline": "🔐 Login via ISS Portal",
+        "auth_req": "🔗 Account isn't linked yet. To link your account or change credentials, click the button below:",
+        "deleted": "🗑️ *Your credentials have been successfully deleted from the database.*",
+        "no_acc": "❌ *Authorization Error!*\n\nCould not access your portal. Please update data using the login button.",
+        "no_lessons": "📭 No lessons found in the calendar for today/tomorrow.",
+        "today_word": "today",
+        "tomorrow_word": "tomorrow",
+        "wait_msg": "⏳ Please wait a few seconds before the next request.",
+        "schedule_title": "📅 *Timetable for {day}:*\n\n{lessons}"
+    }
+}
+
+# ──────────────────────────── KEYBOARDS ────────────────────────────
+
+def get_main_keyboard(lang: str) -> ReplyKeyboardMarkup:
+    kb = [
+        [
+            KeyboardButton(text=MESSAGES[lang]["btn_today"]),
+            KeyboardButton(text=MESSAGES[lang]["btn_tomorrow"]),
+        ],
+        [
+            KeyboardButton(text=MESSAGES[lang]["btn_update"]),
+            KeyboardButton(text=MESSAGES[lang]["btn_lang"])
+        ],
+        [
+            KeyboardButton(text=MESSAGES[lang]["btn_delete"])
+        ]
+    ]
+    return ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
+
+def get_auth_inline_keyboard(lang: str) -> InlineKeyboardMarkup:
+    """Кнопка-ссылка на веб-форму авторизации."""
+    url_with_lang = f"{WEB_AUTH_URL}?lang={lang}"
+    kb = [[InlineKeyboardButton(text=MESSAGES[lang]["auth_inline"], url=url_with_lang)]]
+    return InlineKeyboardMarkup(inline_keyboard=kb)
+
+def get_lang_inline_keyboard() -> InlineKeyboardMarkup:
+    kb = [
+        [
+            InlineKeyboardButton(text="🇷🇺 Русский", callback_data="set_lang_ru"),
+            InlineKeyboardButton(text="🇺🇸 English", callback_data="set_lang_en")
+        ]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=kb)
+
+# ──────────────────────────── ANTI-SPAM ────────────────────────────
+
+def check_antispam(user_id: int) -> bool:
+    """Возвращает True, если с последнего запроса прошло достаточно времени."""
+    current_time = time.time()
+    if user_id in COOLDOWNS and current_time - COOLDOWNS[user_id] < ANTI_SPAM_SEC:
+        return False
+    COOLDOWNS[user_id] = current_time
+    return True
+
+# ──────────────────────────── HANDLERS ────────────────────────────
+
+@dp.message(Command("start"))
+async def cmd_start(message: Message):
+    user = message.from_user
+    # Сохраняем полный профиль из Telegram - имя, юзернейм, язык системы
+    database.register_user(
+        tg_id=user.id,
+        first_name=user.first_name or "",
+        last_name=user.last_name or "",
+        username=user.username or "",
+        tg_lang=user.language_code or ""
+    )
+    database.log_event(user.id, "start")
+    await message.answer(
+        text=MESSAGES["en"]["start"],
+        reply_markup=get_lang_inline_keyboard()
+    )
+
+@dp.callback_query(F.data.startswith("set_lang_"))
+async def process_language_choice(callback: CallbackQuery):
+    user_id = callback.from_user.id
+    selected_lang = callback.data.split("_")[-1]
+
+    database.set_user_lang(user_id, selected_lang)
+    database.log_event(user_id, "lang_set", meta=selected_lang)
+
+    await callback.message.delete()
+    await callback.message.answer(
+        text=MESSAGES[selected_lang]["lang_selected"] + "\n\n" + MESSAGES[selected_lang]["main_menu"],
+        reply_markup=get_main_keyboard(selected_lang)
+    )
+    await callback.answer()
+
+async def handle_schedule_request(message: Message, day_type: str):
+    user_id = message.from_user.id
+    lang = database.get_user_lang(user_id)
+
+    if not check_antispam(user_id):
+        database.log_event(user_id, "antispam_hit", meta=day_type)
+        await message.answer(MESSAGES[lang]["wait_msg"])
+        return
+
+    credentials = database.get_user_credentials(user_id)
+    if not credentials:
+        await message.answer(MESSAGES[lang]["auth_req"], reply_markup=get_auth_inline_keyboard(lang))
+        return
+
+    msg_status = await message.answer("⏳")
+
+    schedule = await asyncio.to_thread(
+        parse_school_portal, credentials["login"], credentials["password"], day_type
+    )
+
+    try:
+        await msg_status.delete()
+    except Exception:
+        pass
+
+    day_word = MESSAGES[lang]["today_word"] if day_type == "today" else MESSAGES[lang]["tomorrow_word"]
+
+    if schedule is None:
+        database.log_event(user_id, "auth_fail", meta=day_type)
+        await message.answer(MESSAGES[lang]["no_acc"], parse_mode="Markdown")
+        return
+
+    if schedule:
+        database.log_event(user_id, f"schedule_{day_type}")
+        schedule_message = "\n".join(
+            f"⏰ *{item['time']}* {item['title']} (*{item['room']}*)"
+            for item in schedule
+        )
+        await message.answer(
+            MESSAGES[lang]["schedule_title"].format(day=day_word, lessons=schedule_message),
+            parse_mode="Markdown"
+        )
+    else:
+        database.log_event(user_id, "no_lessons", meta=day_type)
+        await message.answer(MESSAGES[lang]["no_lessons"])
+
+@dp.message(F.text.in_({"📅 Расписание на сегодня", "📅 Timetable for today"}))
+async def cmd_today(message: Message):
+    await handle_schedule_request(message, "today")
+
+@dp.message(F.text.in_({"📆 Расписание на завтра", "📆 Timetable for tomorrow"}))
+async def cmd_tomorrow(message: Message):
+    await handle_schedule_request(message, "tomorrow")
+
+@dp.message(F.text.in_({"🔄 Обновить данные", "🔄 Update credentials"}))
+async def cmd_update(message: Message):
+    user_id = message.from_user.id
+    lang = database.get_user_lang(user_id)
+    database.log_event(user_id, "update_credentials")
+    await message.answer(MESSAGES[lang]["auth_req"], reply_markup=get_auth_inline_keyboard(lang))
+
+@dp.message(F.text.in_({"🌐 Сменить язык / Change language"}))
+async def cmd_change_lang(message: Message):
+    database.log_event(message.from_user.id, "lang_change_open")
+    await message.answer("Choose language / Выберите язык:", reply_markup=get_lang_inline_keyboard())
+
+@dp.message(F.text.in_({"❌ Удалить аккаунт", "❌ Delete account"}))
+async def cmd_delete(message: Message):
+    user_id = message.from_user.id
+    lang = database.get_user_lang(user_id)
+    database.log_event(user_id, "account_deleted")
+    database.delete_user_credentials(user_id)
+    await message.answer(MESSAGES[lang]["deleted"], parse_mode="Markdown")
+
+# ──────────────────────────── ADMIN COMMANDS ────────────────────────────
+
+@dp.message(Command("stats"))
+async def cmd_stats(message: Message):
+    """Полная аналитика бота."""
+    if message.from_user.id != ADMIN_ID:
+        return
+
+    s = database.get_stats()
+    top = database.get_top_users(5)
+
+    linked_pct = round(s["linked"] / s["total_users"] * 100) if s["total_users"] else 0
+
+    langs_str = " | ".join(
+        f"{lang.upper()}: {cnt}" for lang, cnt in s["langs"]
+    ) or "—"
+
+    tg_langs_str = ", ".join(
+        f"{lang} ({cnt})" for lang, cnt in s["tg_langs"]
+    ) or "—"
+
+    if s["peak_hours"]:
+        peak_str = "\n".join(
+            f"  {i+1}. {h}:00 — {cnt} req" for i, (h, cnt) in enumerate(s["peak_hours"])
+        )
+    else:
+        peak_str = "  —"
+
+    top_lines = []
+    medals = ["🥇", "🥈", "🥉", "4.", "5."]
+    for i, u in enumerate(top):
+        name = u["first_name"]
+        if u["last_name"]:
+            name += f" {u['last_name']}"
+        mention = f"(@{u['username']})" if u["username"] else f"[id{u['tg_id']}]"
+        top_lines.append(f"  {medals[i]} {name} {mention} — {u['requests']} req")
+    top_str = "\n".join(top_lines) or "  —"
+
+    text = (
+        f"📊 *Статистика*\n"
+        f"━━━━━━━━━━━━━━━━━━━\n\n"
+        f"👥 *Пользователи*\n"
+        f"Всего: {s['total_users']} | Связали аккаунт: {s['linked']} ({linked_pct}%)\n"
+        f"DAU: {s['dau']} | WAU: {s['wau']}\n"
+        f"Новые за неделю: {s['new_7d']} | Неактивны 14д+: {s['inactive_14d']}\n\n"
+        f"📅 *Запросы расписания*\n"
+        f"Сегодня: {s['requests_today']} | Неделя: {s['requests_7d']} | За всё время: {s['total_requests']}\n"
+        f"Самый загруженный день: {s['busiest_day']}\n\n"
+        f"⏰ *Часы пик*\n{peak_str}\n\n"
+        f"🌐 *Язык бота:* {langs_str}\n"
+        f"📱 *Язык клиента Telegram:* {tg_langs_str}\n\n"
+        f"⚠️ *Стабильность (7д)*\n"
+        f"Ошибки авторизации: {s['auth_fails_7d']} | Антиспам: {s['antispam_7d']}\n"
+        f"Нет уроков: {s['no_lessons_7d']} | Удаления (30д): {s['deleted_30d']}\n\n"
+        f"🏆 *Топ-5 пользователей*\n{top_str}"
+    )
+    await message.answer(text, parse_mode="Markdown")
+
+
+@dp.message(Command("whois"))
+async def cmd_whois(message: Message):
+    """Профиль конкретного пользователя."""
+    if message.from_user.id != ADMIN_ID:
+        return
+
+    parts = message.text.split()
+    if len(parts) < 2 or not parts[1].isdigit():
+        await message.answer("Введи айдишник.", parse_mode="Markdown")
+        return
+
+    tg_id = int(parts[1])
+    profile = database.get_user_profile(tg_id)
+
+    if not profile:
+        await message.answer(f"❌ User `{tg_id}` not found.", parse_mode="Markdown")
+        return
+
+    name = profile["first_name"] or ""
+    if profile["last_name"]:
+        name += f" {profile['last_name']}"
+    username_str = f"@{profile['username']}" if profile["username"] else "no username"
+    linked_str = f"`{profile['school_login']}`" if profile["school_login"] else "❌ Not linked"
+
+    events_str = "\n".join(
+        f"  `{etype}`: {cnt}" for etype, cnt in profile["event_counts"].items()
+    ) or "  —"
+
+    text = (
+        f"👤 *Профиль Пользователя*\n"
+        f"━━━━━━━━━━━━━━━━━━━\n\n"
+        f"*Имя:* {name}\n"
+        f"*Юзернейм:* {username_str}\n"
+        f"*Айди:* `{profile['tg_id']}`\n"
+        f"*Язык клиента:* {profile['tg_lang'] or '—'}\n"
+        f"*Язык бота:* {profile['lang']}\n\n"
+        f"*Школьный логин:* {linked_str}\n\n"
+        f"📅 *Первое использование:* {profile['first_seen']}\n"
+        f"🕐 *Последнее использование:* {profile['last_seen']}\n\n"
+        f"📊 *Сводка ивентов:*\n{events_str}"
+    )
+    await message.answer(text, parse_mode="Markdown")
+
+
+@dp.message(Command("bc"))
+async def cmd_broadcast(message: Message):
+    """
+    Рассылает сообщение всем зарегистрированным пользователям.
+    """
+    if message.from_user.id != ADMIN_ID:
+        return
+
+    text = message.text.removeprefix("/bc").strip()
+    if not text:
+        await message.answer("Введи текст сообщения.")
+        return
+
+    user_ids = database.get_all_user_ids()
+    sent = 0
+    failed = 0
+
+    status_msg = await message.answer(f"📤 Отправляю {len(user_ids)} пользователям...")
+
+    for user_id in user_ids:
+        try:
+            await bot.send_message(user_id, text)
+            sent += 1
+        except (TelegramForbiddenError, TelegramBadRequest):
+            failed += 1
+        await asyncio.sleep(0.05)
+
+    await status_msg.edit_text(
+        f"✅ Рассылка выполнена!\n"
+        f"📨 Отправлено: {sent}\n"
+        f"❌ Не удалось отправить (blocked/deleted): {failed}"
+    )
+
+
+if __name__ == "__main__":
+    database.init_db()
+    print("Bot started")
+    asyncio.run(dp.start_polling(bot))
