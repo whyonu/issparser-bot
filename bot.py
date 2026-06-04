@@ -507,11 +507,11 @@ async def cmd_sys_status(message: Message):
     status_text = (
         "🖥️ <b>Статус Системы</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"⚡ <b>Uptime:</b> <code>{stats['uptime']}</code>\n"
-        f"🧠 <b>CPU Load:</b> <code>[{cpu_bar}] {stats['cpu']}%</code>\n"
-        f"💾 <b>RAM Usage:</b> <code>[{ram_bar}] {stats['ram_p']}%</code>\n"
+        f"⚡ <b>Аптайм:</b> <code>{stats['uptime']}</code>\n"
+        f"🧠 <b>Использование CPU:</b> <code>[{cpu_bar}] {stats['cpu']}%</code>\n"
+        f"💾 <b>Использование RAM:</b> <code>[{ram_bar}] {stats['ram_p']}%</code>\n"
         f"   <i>({stats['ram_u']}/{stats['ram_t']} GB)</i>\n"
-        f"🗄️ <b>Disk Free:</b> <code>{stats['disk']} GB available</code>\n\n"
+        f"🗄️ <b>Диск:</b> <code>{stats['disk']} GB available</code>\n\n"
         "🟢 <i>Все системы в порядке</i>"
     )
     
