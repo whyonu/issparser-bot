@@ -31,7 +31,7 @@ MESSAGES = {
         "lang_selected": "🇷🇺 Выбран русский язык интерфейса!",
         "main_menu": "Главное меню. Используйте кнопки ниже:",
         "btn_today": "📅 Расписание на сегодня",
-        "btn_pick_date": "📅 Выбрать дату",  # Меняем завтра на выбор даты
+        "btn_pick_date": "📅 Выбрать дату",
         "btn_update": "🔄 Обновить данные",
         "btn_delete": "❌ Удалить аккаунт",
         "btn_lang": "🌐 Сменить язык / Change language",
@@ -183,7 +183,7 @@ async def handle_schedule_request(message: Message, day_type: str):
 
     credentials = database.get_user_credentials(user_id)
     if not credentials:
-        await message.answer(MESSAGES[lang]["auth_req"], reply_markup=get_auth_inline_keyboard(lang))
+        await message.answer(MESSAGES[lang]["no_acc_to_delete"], reply_markup=get_auth_inline_keyboard(lang), parse_mode="Markdown")
         return
 
     msg_status = await message.answer("⏳")
