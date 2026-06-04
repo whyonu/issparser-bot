@@ -51,7 +51,8 @@ MESSAGES = {
         "today_word": "сегодня",
         "tomorrow_word": "завтра",
         "wait_msg": "⏳ Пожалуйста, подождите немного перед следующим запросом.",
-        "schedule_title": "📅 *Расписание на {day}:*\n\n{lessons}"
+        "schedule_title": "📅 *Расписание на {day}:*\n\n{lessons}",
+        "auth_success": "🎉 <b>Авторизация успешна!</b>\n\nВаш школьный аккаунт успешно привязан к боту."
     },
     "en": {
         "start": "👋 Hello! I am a schedule bot for International School.\n\nPlease, choose your interface language:",
@@ -72,7 +73,8 @@ MESSAGES = {
         "today_word": "today",
         "tomorrow_word": "tomorrow",
         "wait_msg": "⏳ Please wait a few seconds before the next request.",
-        "schedule_title": "📅 *Timetable for {day}:*\n\n{lessons}"
+        "schedule_title": "📅 *Timetable for {day}:*\n\n{lessons}",
+        "auth_success": "🎉 <b>Authorization successful!</b>\n\nYour school account has been successfully linked."
     }
 }
 
