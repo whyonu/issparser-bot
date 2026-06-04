@@ -398,7 +398,7 @@ async def cmd_whois(message: Message):
 
     parts = message.text.split()
     if len(parts) < 2 or not parts[1].isdigit():
-        await message.answer("Введи айдишник.", parse_mode="Markdown")
+        await message.answer("Введи айдишник или юзернейм пользователя.", parse_mode="Markdown")
         return
 
     tg_id = int(parts[1])

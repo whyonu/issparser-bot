@@ -293,18 +293,24 @@ def get_top_users(limit: int = 5) -> list[dict]:
     ]
 
 
-def get_user_profile(tg_id: int) -> dict | None:
-    """Полный профиль конкретного пользователя для команды /whois."""
+def get_user_profile(username_or_id: str | int) -> dict | None:
+    """Полный профиль конкретного пользователя."""
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
 
-    cursor.execute("SELECT * FROM registered_users WHERE telegram_id = ?", (tg_id,))
+    if str(username_or_id).isdigit():
+        cursor.execute("SELECT * FROM registered_users WHERE telegram_id = ?", (int(username_or_id),))
+    else:
+        username = str(username_or_id).lstrip('@')
+        cursor.execute("SELECT * FROM registered_users WHERE username LIKE ?", (username,))
+
     user = cursor.fetchone()
     if not user:
         conn.close()
         return None
 
-    # Все события пользователя, сгруппированные по типу
+    tg_id = user[0]
+
     cursor.execute("""
         SELECT event_type, COUNT(*) FROM events
         WHERE telegram_id = ? GROUP BY event_type ORDER BY COUNT(*) DESC
