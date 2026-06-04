@@ -498,17 +498,24 @@ async def cmd_sys_status(message: Message):
 
     stats = get_system_metrics()
     
+    cpu_segments = int(stats['cpu'] // 10)
+    cpu_bar = "█" * cpu_segments + "░" * (10 - cpu_segments)
+    
+    ram_segments = int(stats['ram_p'] // 10)
+    ram_bar = "█" * ram_segments + "░" * (10 - ram_segments)
+    
     status_text = (
-        "🖥️ *Cтатус Системы*\n"
+        "🖥️ <b>Статус Системы</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"⚡ *Аптайм:* `{stats['uptime']}`\n"
-        f"🧠 *Процессор:* `{stats['cpu']}%`\n"
-        f"💾 *Память:* `{stats['ram_p']}%` _({stats['ram_u']}/{stats['ram_t']} GB)_\n"
-        f"🗄️ *Диск:* `{stats['disk']} GB free`\n\n"
-        "🟢 Все системы работают исправно"
+        f"⚡ <b>Uptime:</b> <code>{stats['uptime']}</code>\n"
+        f"🧠 <b>CPU Load:</b> <code>[{cpu_bar}] {stats['cpu']}%</code>\n"
+        f"💾 <b>RAM Usage:</b> <code>[{ram_bar}] {stats['ram_p']}%</code>\n"
+        f"   <i>({stats['ram_u']}/{stats['ram_t']} GB)</i>\n"
+        f"🗄️ <b>Disk Free:</b> <code>{stats['disk']} GB available</code>\n\n"
+        "🟢 <i>Все системы в порядке</i>"
     )
     
-    await message.answer(status_text, parse_mode="MarkdownV2")
+    await message.answer(status_text, parse_mode="HTML")
 
 if __name__ == "__main__":
     database.init_db()
