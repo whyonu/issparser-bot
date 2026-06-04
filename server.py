@@ -5,9 +5,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
-
+from fastapi.responses import FileResponse
 import database
-# Импортируем экземпляр aiogram-бота и словарь сообщений прямо из bot.py
 from bot import bot, MESSAGES
 
 load_dotenv()
@@ -107,7 +106,7 @@ async def save_credentials(data: SaveCredentialsRequest):
 
 @app.get("/")
 async def root():
-    return {"status": "running", "service": "ISS Webhook Server"}
+    return FileResponse("templates/index.html")
 
 if __name__ == "__main__":
     import uvicorn
