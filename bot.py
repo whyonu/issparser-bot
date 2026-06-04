@@ -246,7 +246,7 @@ async def process_callback_date(callback: CallbackQuery):
 
     credentials = database.get_user_credentials(user_id)
     if not credentials:
-        await callback.message.answer(MESSAGES[lang]["no_acc_to_delete"], reply_markup=get_auth_inline_keyboard(lang))
+        await callback.message.answer(MESSAGES[lang]["no_acc_to_delete"], reply_markup=get_auth_inline_keyboard(lang), parse_mode="Markdown")
         await callback.answer()
         return
 
