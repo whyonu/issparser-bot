@@ -392,46 +392,48 @@ async def cmd_stats(message: Message):
 
 @dp.message(Command("whois"))
 async def cmd_whois(message: Message):
-    """Профиль конкретного пользователя."""
+    """Профиль конкретного пользователя (Поиск по @username или ID)."""
     if message.from_user.id != ADMIN_ID:
         return
 
     parts = message.text.split()
-    if len(parts) < 2 or not parts[1].isdigit():
-        await message.answer("Введи айдишник или юзернейм пользователя.", parse_mode="Markdown")
+    if len(parts) < 2:
+        await message.answer("Введи юзернейм или айдишник. Пример: <code>/whois @username</code>", parse_mode="HTML")
         return
 
-    tg_id = int(parts[1])
-    profile = database.get_user_profile(tg_id)
+    import html
+    target = parts[1]
+    profile = database.get_user_profile(target)
 
     if not profile:
-        await message.answer(f"❌ User `{tg_id}` not found.", parse_mode="Markdown")
+        await message.answer(f"❌ Пользователь <code>{html.escape(target)}</code> не найден в базе.", parse_mode="HTML")
         return
 
-    name = profile["first_name"] or ""
+    name = html.escape(profile["first_name"] or "")
     if profile["last_name"]:
-        name += f" {profile['last_name']}"
-    username_str = f"@{profile['username']}" if profile["username"] else "no username"
-    linked_str = f"`{profile['school_login']}`" if profile["school_login"] else "❌ Not linked"
+        name += f" {html.escape(profile['last_name'])}"
+        
+    username_str = f"@{html.escape(profile['username'])}" if profile["username"] else "<i>нет юзернейма</i>"
+    linked_str = f"<code>{html.escape(profile['school_login'])}</code>" if profile["school_login"] else "❌ Не привязан"
 
     events_str = "\n".join(
-        f"  `{etype}`: {cnt}" for etype, cnt in profile["event_counts"].items()
+        f"  <code>{html.escape(etype)}</code>: {cnt}" for etype, cnt in profile["event_counts"].items()
     ) or "  —"
 
     text = (
-        f"👤 *Профиль Пользователя*\n"
+        f"👤 <b>Профиль Пользователя</b>\n"
         f"━━━━━━━━━━━━━━━━━━━\n\n"
-        f"*Имя:* {name}\n"
-        f"*Юзернейм:* {username_str}\n"
-        f"*Айди:* `{profile['tg_id']}`\n"
-        f"*Язык клиента:* {profile['tg_lang'] or '—'}\n"
-        f"*Язык бота:* {profile['lang']}\n\n"
-        f"*Школьный логин:* {linked_str}\n\n"
-        f"📅 *Первое использование:* {profile['first_seen']}\n"
-        f"🕐 *Последнее использование:* {profile['last_seen']}\n\n"
-        f"📊 *Сводка ивентов:*\n{events_str}"
+        f"<b>Имя:</b> {name}\n"
+        f"<b>Юзернейм:</b> {username_str}\n"
+        f"<b>Айди:</b> <code>{profile['tg_id']}</code>\n"
+        f"<b>Язык клиента:</b> {html.escape(profile['tg_lang'] or '—')}\n"
+        f"<b>Язык бота:</b> {html.escape(profile['lang'])}\n\n"
+        f"<b>Школьный логин:</b> {linked_str}\n\n"
+        f"📅 <b>Первое использование:</b> {profile['first_seen']}\n"
+        f"🕐 <b>Последнее использование:</b> {profile['last_seen']}\n\n"
+        f"📊 <b>Сводка ивентов:</b>\n{events_str}"
     )
-    await message.answer(text, parse_mode="Markdown")
+    await message.answer(text, parse_mode="HTML")
 
 
 @dp.message(Command("bc"))
