@@ -52,7 +52,7 @@ MESSAGES = {
         "lang_selected": "🇺🇸 English language selected!",
         "main_menu": "Main menu. Use the buttons below:",
         "btn_today": "📅 Timetable for today",
-        "btn_pick_date": "📅 Select date",  # Меняем завтра на выбор даты
+        "btn_pick_date": "📅 Select date", 
         "btn_update": "🔄 Update credentials",
         "btn_delete": "❌ Delete account",
         "btn_lang": "🌐 Сменить язык / Change language",
@@ -246,7 +246,7 @@ async def process_callback_date(callback: CallbackQuery):
 
     credentials = database.get_user_credentials(user_id)
     if not credentials:
-        await callback.message.answer(MESSAGES[lang]["auth_req"], reply_markup=get_auth_inline_keyboard(lang))
+        await callback.message.answer(MESSAGES[lang]["no_acc_to_delete"], reply_markup=get_auth_inline_keyboard(lang))
         await callback.answer()
         return
 
