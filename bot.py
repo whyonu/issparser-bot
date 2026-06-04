@@ -14,6 +14,8 @@ from dotenv import load_dotenv
 from datetime import datetime, timedelta
 import database
 from parser import parse_school_portal
+import shutil
+import psutil
 
 load_dotenv()
 
@@ -26,6 +28,8 @@ dp = Dispatcher()
 
 COOLDOWNS: dict[int, float] = {}
 ANTI_SPAM_SEC = 4
+
+BOT_START_TIME = time.time()
 
 MESSAGES = {
     "ru": {
@@ -455,6 +459,49 @@ async def cmd_broadcast(message: Message):
         f"❌ Не удалось отправить (blocked/deleted): {failed}"
     )
 
+def get_system_metrics() -> dict:
+    uptime_sec = int(time.time() - BOT_START_TIME)
+    uptime_str = str(timedelta(seconds=uptime_sec))
+    
+    cpu_usage = psutil.cpu_percent(interval=0.1)
+    
+    ram = psutil.virtual_memory()
+    ram_used_gb = round(ram.used / (2**30), 2)
+    ram_total_gb = round(ram.total / (2**30), 2)
+    
+    # Свободное место на диске в текущей директории
+    _, _, free_space = shutil.disk_usage(".")
+    disk_free_gb = free_space // (2**30)
+    
+    return {
+        "uptime": uptime_str,
+        "cpu": cpu_usage,
+        "ram_p": ram.percent,
+        "ram_u": ram_used_gb,
+        "ram_t": ram_total_gb,
+        "disk": disk_free_gb
+    }
+
+@dp.message(Command("status"))
+async def cmd_sys_status(message: Message):
+    """Статус системы."""
+    if message.from_user.id != ADMIN_ID:
+        return
+
+    stats = get_system_metrics()
+    
+    status_text = (
+        "🤖 *Статус Системы*\n"
+        "```\n"
+        f"⚡ Аптайм : {stats['uptime']}\n"
+        f"🧠 CPU    : {stats['cpu']}%\n"
+        f"💾 RAM    : {stats['ram_p']}% ({stats['ram_u']}/{stats['ram_t']} GB)\n"
+        f"🗄️ Диск   : {stats['disk']} GB free\n"
+        "```\n"
+        "🟢 *Все системы работают исправно\\.*"
+    )
+    
+    await message.answer(status_text, parse_mode="MarkdownV2")
 
 if __name__ == "__main__":
     database.init_db()
