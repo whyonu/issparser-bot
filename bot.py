@@ -331,6 +331,8 @@ async def cmd_stats(message: Message):
     if message.from_user.id != ADMIN_ID:
         return
 
+    import html
+
     s = database.get_stats()
     top = database.get_top_users(5)
 
@@ -354,32 +356,38 @@ async def cmd_stats(message: Message):
     top_lines = []
     medals = ["🥇", "🥈", "🥉", "4.", "5."]
     for i, u in enumerate(top):
-        name = u["first_name"]
+        # Экранируем имена на случай, если там есть знаки < > или &
+        name = html.escape(u["first_name"])
         if u["last_name"]:
-            name += f" {u['last_name']}"
-        mention = f"(@{u['username']})" if u["username"] else f"[id{u['tg_id']}]"
+            name += f" {html.escape(u['last_name'])}"
+        
+        if u["username"]:
+            mention = f"(@{html.escape(u['username'])})"
+        else:
+            mention = f"(id: {u['tg_id']})"
+            
         top_lines.append(f"  {medals[i]} {name} {mention} — {u['requests']} req")
     top_str = "\n".join(top_lines) or "  —"
 
     text = (
-        f"📊 *Статистика*\n"
+        f"📊 <b>Статистика</b>\n"
         f"━━━━━━━━━━━━━━━━━━━\n\n"
-        f"👥 *Пользователи*\n"
+        f"👥 <b>Пользователи</b>\n"
         f"Всего: {s['total_users']} | Связали аккаунт: {s['linked']} ({linked_pct}%)\n"
         f"DAU: {s['dau']} | WAU: {s['wau']}\n"
         f"Новые за неделю: {s['new_7d']} | Неактивны 14д+: {s['inactive_14d']}\n\n"
-        f"📅 *Запросы расписания*\n"
+        f"📅 <b>Запросы расписания</b>\n"
         f"Сегодня: {s['requests_today']} | Неделя: {s['requests_7d']} | За всё время: {s['total_requests']}\n"
         f"Самый загруженный день: {s['busiest_day']}\n\n"
-        f"⏰ *Часы пик*\n{peak_str}\n\n"
-        f"🌐 *Язык бота:* {langs_str}\n"
-        f"📱 *Язык клиента Telegram:* {tg_langs_str}\n\n"
-        f"⚠️ *Стабильность (7д)*\n"
+        f"⏰ <b>Часы пик</b>\n{peak_str}\n\n"
+        f"🌐 <b>Язык бота:</b> {langs_str}\n"
+        f"📱 <b>Язык клиента Telegram:</b> {tg_langs_str}\n\n"
+        f"⚠️ <b>Стабильность (7д)</b>\n"
         f"Ошибки авторизации: {s['auth_fails_7d']} | Антиспам: {s['antispam_7d']}\n"
         f"Нет уроков: {s['no_lessons_7d']} | Удаления (30д): {s['deleted_30d']}\n\n"
-        f"🏆 *Топ-5 пользователей*\n{top_str}"
+        f"🏆 <b>Топ-5 пользователей</b>\n{top_str}"
     )
-    await message.answer(text, parse_mode="Markdown")
+    await message.answer(text, parse_mode="HTML")
 
 
 @dp.message(Command("whois"))
@@ -490,25 +498,17 @@ async def cmd_sys_status(message: Message):
 
     stats = get_system_metrics()
     
-    cpu_segments = int(stats['cpu'] // 10)
-    cpu_bar = "█" * cpu_segments + "░" * (10 - cpu_segments)
-    
-    ram_segments = int(stats['ram_p'] // 10)
-    ram_bar = "█" * ram_segments + "░" * (10 - ram_segments)
-    
     status_text = (
-        "🤖 *Статус Системы* \n"
-        "```\n"
-        f"UPTIME : {stats['uptime']}\n"
-        f"CPU    : [{cpu_bar}] {stats['cpu']}%\n"
-        f"RAM    : [{ram_bar}] {stats['ram_p']}% \n"
-        f"         ({stats['ram_u']}/{stats['ram_t']} GB)\n"
-        f"DISK   : {stats['disk']} GB available\n"
-        "```\n"
-        "🟢 *Система работает исправно*"
+        "🖥️ *Cтатус Системы*\n"
+        "━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"⚡ *Аптайм:* `{stats['uptime']}`\n"
+        f"🧠 *Процессор:* `{stats['cpu']}%`\n"
+        f"💾 *Память:* `{stats['ram_p']}%` _({stats['ram_u']}/{stats['ram_t']} GB)_\n"
+        f"🗄️ *Диск:* `{stats['disk']} GB free`\n\n"
+        "🟢 Все системы работают исправно"
     )
     
-    await message.answer(status_text, parse_mode="Markdown")
+    await message.answer(status_text, parse_mode="MarkdownV2")
 
 if __name__ == "__main__":
     database.init_db()
