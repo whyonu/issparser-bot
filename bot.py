@@ -1,3 +1,5 @@
+# Привет :)
+
 import asyncio
 import time
 import os
