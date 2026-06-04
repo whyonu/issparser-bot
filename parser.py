@@ -50,7 +50,14 @@ def parse_school_portal(username, password, target_day="today", status_callback=
         # Вычисление даты
         target_date = datetime.now()
         if target_day == "tomorrow":
-            target_date += timedelta(days=1)
+            target_date = datetime.now() + timedelta(days=1)
+        elif target_day == "today":
+            target_date = datetime.now()
+        else:
+            try:
+                target_date = datetime.strptime(target_day, "%Y-%m-%d")
+            except ValueError:
+                target_date = datetime.now()
             
         godina = target_date.strftime("%Y")  # '2026'
         mesec = target_date.strftime("%m")    # '06'

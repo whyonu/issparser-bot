@@ -9,7 +9,7 @@ from aiogram.types import (
 )
 from aiogram.exceptions import TelegramForbiddenError, TelegramBadRequest
 from dotenv import load_dotenv
-
+from datetime import datetime, timedelta
 import database
 from parser import parse_school_portal
 
@@ -31,15 +31,17 @@ MESSAGES = {
         "lang_selected": "🇷🇺 Выбран русский язык интерфейса!",
         "main_menu": "Главное меню. Используйте кнопки ниже:",
         "btn_today": "📅 Расписание на сегодня",
-        "btn_tomorrow": "📆 Расписание на завтра",
+        "btn_pick_date": "📅 Выбрать дату",  # Меняем завтра на выбор даты
         "btn_update": "🔄 Обновить данные",
         "btn_delete": "❌ Удалить аккаунт",
         "btn_lang": "🌐 Сменить язык / Change language",
         "auth_inline": "🔐 Войти через ISS Портал",
-        "auth_req": "🔗 Аккаунты ещё не связаны. Чтобы связать аккаунт или изменить данные, перейдите по кнопке ниже:",
+        "auth_req": "🔗 Чтобы связать аккаунт или изменить данные, перейдите по кнопке ниже:",
         "deleted": "🗑️ *Ваши учетные данные успешно удалены из базы данных.*",
+        "no_acc_to_delete": "❌ *У вас нет привязанного аккаунта!*\n\nВы можете привязать его прямо сейчас, используя кнопку ниже:",
+        "pick_date_msg": "📅 Выберите день, за который хотите посмотреть расписание:",
         "no_acc": "❌ *Ошибка авторизации!*\n\nНе удалось зайти в личный кабинет. Обновите данные через кнопку авторизации.",
-        "no_lessons": "📭 На сегодня/завтра уроков в календаре не найдено.",
+        "no_lessons": "📭 На выбранный день уроков в календаре не найдено.",
         "today_word": "сегодня",
         "tomorrow_word": "завтра",
         "wait_msg": "⏳ Пожалуйста, подождите немного перед следующим запросом.",
@@ -50,15 +52,17 @@ MESSAGES = {
         "lang_selected": "🇺🇸 English language selected!",
         "main_menu": "Main menu. Use the buttons below:",
         "btn_today": "📅 Timetable for today",
-        "btn_tomorrow": "📆 Timetable for tomorrow",
+        "btn_pick_date": "📅 Select date",  # Меняем завтра на выбор даты
         "btn_update": "🔄 Update credentials",
         "btn_delete": "❌ Delete account",
         "btn_lang": "🌐 Сменить язык / Change language",
         "auth_inline": "🔐 Login via ISS Portal",
-        "auth_req": "🔗 Account isn't linked yet. To link your account or change credentials, click the button below:",
+        "auth_req": "🔗 To link your account or change credentials, click the button below:",
         "deleted": "🗑️ *Your credentials have been successfully deleted from the database.*",
+        "no_acc_to_delete": "❌ *You don't have a linked account!*\n\nYou can link your account right now using the button below:",
+        "pick_date_msg": "📅 Select the day you want to view the timetable for:",
         "no_acc": "❌ *Authorization Error!*\n\nCould not access your portal. Please update data using the login button.",
-        "no_lessons": "📭 No lessons found in the calendar for today/tomorrow.",
+        "no_lessons": "📭 No lessons found in the calendar for the selected day.",
         "today_word": "today",
         "tomorrow_word": "tomorrow",
         "wait_msg": "⏳ Please wait a few seconds before the next request.",
@@ -72,7 +76,7 @@ def get_main_keyboard(lang: str) -> ReplyKeyboardMarkup:
     kb = [
         [
             KeyboardButton(text=MESSAGES[lang]["btn_today"]),
-            KeyboardButton(text=MESSAGES[lang]["btn_tomorrow"]),
+            KeyboardButton(text=MESSAGES[lang]["btn_pick_date"]),
         ],
         [
             KeyboardButton(text=MESSAGES[lang]["btn_update"]),
@@ -97,6 +101,31 @@ def get_lang_inline_keyboard() -> InlineKeyboardMarkup:
             InlineKeyboardButton(text="🇺🇸 English", callback_data="set_lang_en")
         ]
     ]
+    return InlineKeyboardMarkup(inline_keyboard=kb)
+
+def get_date_picker_inline_keyboard(lang: str) -> InlineKeyboardMarkup:
+    kb = []
+    today = datetime.now()
+    
+    weekdays_ru = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+    weekdays_en = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    weekdays = weekdays_ru if lang == "ru" else weekdays_en
+    
+    for i in range(7):
+        target_date = today + timedelta(days=i)
+        date_str = target_date.strftime("%d.%m")
+        callback_data = f"sch_date_{target_date.strftime('%Y-%m-%d')}"
+        
+        if i == 0:
+            label = f"📅 Сегодня ({date_str})" if lang == "ru" else f"📅 Today ({date_str})"
+        elif i == 1:
+            label = f"⏳ Завтра ({date_str})" if lang == "ru" else f"⏳ Tomorrow ({date_str})"
+        else:
+            day_name = weekdays[target_date.weekday()]
+            label = f"{day_name} ({date_str})"
+            
+        kb.append([InlineKeyboardButton(text=label, callback_data=callback_data)])
+        
     return InlineKeyboardMarkup(inline_keyboard=kb)
 
 # ──────────────────────────── ANTI-SPAM ────────────────────────────
@@ -193,9 +222,71 @@ async def handle_schedule_request(message: Message, day_type: str):
 async def cmd_today(message: Message):
     await handle_schedule_request(message, "today")
 
-@dp.message(F.text.in_({"📆 Расписание на завтра", "📆 Timetable for tomorrow"}))
-async def cmd_tomorrow(message: Message):
-    await handle_schedule_request(message, "tomorrow")
+@dp.message(F.text.in_({"📅 Выбрать дату", "📅 Select date"}))
+async def cmd_pick_date(message: Message):
+    user_id = message.from_user.id
+    lang = database.get_user_lang(user_id)
+    database.log_event(user_id, "date_picker_opened")
+    
+    await message.answer(
+        text=MESSAGES[lang]["pick_date_msg"],
+        reply_markup=get_date_picker_inline_keyboard(lang)
+    )
+
+@dp.callback_query(F.data.startswith("sch_date_"))
+async def process_callback_date(callback: CallbackQuery):
+    user_id = callback.from_user.id
+    lang = database.get_user_lang(user_id)
+    selected_date = callback.data.replace("sch_date_", "")
+
+    if not check_antispam(user_id):
+        database.log_event(user_id, "antispam_hit", meta=selected_date)
+        await callback.answer(MESSAGES[lang]["wait_msg"], show_alert=True)
+        return
+
+    credentials = database.get_user_credentials(user_id)
+    if not credentials:
+        await callback.message.answer(MESSAGES[lang]["auth_req"], reply_markup=get_auth_inline_keyboard(lang))
+        await callback.answer()
+        return
+
+    status_text = "⏳ Загружаю расписание..." if lang == "ru" else "⏳ Loading timetable..."
+    msg_status = await callback.message.answer(status_text)
+    await callback.answer()
+
+    schedule = await asyncio.to_thread(
+        parse_school_portal, credentials["login"], credentials["password"], selected_date
+    )
+
+    try:
+        await msg_status.delete()
+    except Exception:
+        pass
+
+    try:
+        dt = datetime.strptime(selected_date, "%Y-%m-%d")
+        day_word = dt.strftime("%d.%m")
+    except Exception:
+        day_word = selected_date
+
+    if schedule is None:
+        database.log_event(user_id, "auth_fail", meta=selected_date)
+        await callback.message.answer(MESSAGES[lang]["no_acc"], parse_mode="Markdown")
+        return
+
+    if schedule:
+        database.log_event(user_id, f"schedule_custom_{selected_date}")
+        schedule_message = "\n".join(
+            f"⏰ *{item['time']}* {item['title']} (*{item['room']}*)"
+            for item in schedule
+        )
+        await callback.message.answer(
+            MESSAGES[lang]["schedule_title"].format(day=day_word, lessons=schedule_message),
+            parse_mode="Markdown"
+        )
+    else:
+        database.log_event(user_id, "no_lessons", meta=selected_date)
+        await callback.message.answer(MESSAGES[lang]["no_lessons"])
 
 @dp.message(F.text.in_({"🔄 Обновить данные", "🔄 Update credentials"}))
 async def cmd_update(message: Message):
@@ -213,6 +304,15 @@ async def cmd_change_lang(message: Message):
 async def cmd_delete(message: Message):
     user_id = message.from_user.id
     lang = database.get_user_lang(user_id)
+    credentials = database.get_user_credentials(user_id)
+    if not credentials:
+        await message.answer(
+            text=MESSAGES[lang]["no_acc_to_delete"], 
+            reply_markup=get_auth_inline_keyboard(lang),
+            parse_mode="Markdown"
+        )
+        return
+
     database.log_event(user_id, "account_deleted")
     database.delete_user_credentials(user_id)
     await message.answer(MESSAGES[lang]["deleted"], parse_mode="Markdown")
